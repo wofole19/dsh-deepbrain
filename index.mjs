@@ -1,11 +1,26 @@
 import { guidance, preferences, snapshot, update } from "./preferences.mjs";
 import { dashboard, platform, stopDashboard } from "./dashboard.mjs";
-import { openStore, tools } from "./memory.mjs";
+import { imageMemoryTool, openStore, tools } from "./memory.mjs";
 
 export const name = "dsh-deepbrain";
 export const inject = ["tools", "systemPrompt", "commands"];
 
 const platforms = ["codex", "claude", "cursor"];
+const imageTypes = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+const textOutput = {
+  schema: {
+    type: "object",
+    properties: { text: { type: "string" } },
+    required: ["text"],
+    additionalProperties: false,
+  },
+  render: (_, value) => [{ type: "text", text: value.text }],
+};
 
 function reply(value) {
   return Response.json(
@@ -32,6 +47,138 @@ async function jsonBody(request) {
   }
 }
 
+function fromSidebar(request) {
+  return (
+    request.headers.get("x-deepbrain") === "sidebar" &&
+    request.headers.get("sec-fetch-site") !== "cross-site"
+  );
+}
+
+function imageRefs(message) {
+  if (!message || typeof message !== "object") return [];
+  const content = Array.isArray(message.content) ? message.content : [];
+  return content
+    .filter((block) => block?.type === "image" && block.attachment)
+    .map((block) => block.attachment);
+}
+
+async function recentUserImages(session) {
+  const events = await session.readEvents();
+  let turnStart = -1;
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    if (events[i]?.type === "turn/start") {
+      turnStart = i;
+      break;
+    }
+  }
+  const current = [];
+  for (let i = Math.max(0, turnStart + 1); i < events.length; i += 1) {
+    const event = events[i];
+    if (
+      event?.type === "user/message" &&
+      event.data?.source?.kind === "user"
+    )
+      current.push(...imageRefs(event.data));
+  }
+  if (current.length) return { refs: current, fromCurrentTurn: true };
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i];
+    if (
+      event?.type === "user/message" &&
+      event.data?.source?.kind === "user"
+    ) {
+      const refs = imageRefs(event.data);
+      if (refs.length) return { refs, fromCurrentTurn: false };
+    }
+  }
+  return { refs: [], fromCurrentTurn: false };
+}
+
+async function rememberImages(ctx, store, args, exec) {
+  const session = exec?.agent?.session;
+  const attachments = ctx.get?.("attachments");
+  if (
+    typeof session?.readEvents !== "function" ||
+    typeof attachments?.readImage !== "function"
+  )
+    return {
+      text: JSON.stringify({
+        status: "unavailable",
+        message: "当前环境无法读取用户消息中的图片。",
+      }),
+    };
+  let found;
+  try {
+    found = await recentUserImages(session);
+  } catch {
+    return {
+      text: JSON.stringify({
+        status: "failed",
+        message: "无法读取当前会话的图片。",
+      }),
+    };
+  }
+  if (found.refs.length === 0)
+    return {
+      text: JSON.stringify({
+        status: "no-images",
+        message: "最近一条带图片的用户消息里没有图片，请让用户重新发送图片。",
+      }),
+    };
+  const items = [];
+  try {
+    for (const ref of found.refs) {
+      if (!imageTypes.has(ref?.mediaType)) continue;
+      const stored = await attachments.readImage(ref, exec?.signal);
+      if (!stored?.data) continue;
+      const meta = stored.ref ?? ref;
+      items.push({
+        data: stored.data,
+        mediaType: meta.mediaType ?? ref.mediaType,
+        name: meta.name ?? ref.name,
+        width: meta.width ?? ref.width,
+        height: meta.height ?? ref.height,
+      });
+    }
+  } catch {
+    return {
+      text: JSON.stringify({
+        status: "failed",
+        message: "读取图片失败，请让用户重新发送图片。",
+      }),
+    };
+  }
+  if (items.length === 0)
+    return {
+      text: JSON.stringify({
+        status: "no-images",
+        message: "当前消息中的图片格式不受支持，无法保存。",
+      }),
+    };
+  const result = store.run("remember", args);
+  if (result.status === "conflict")
+    return { text: JSON.stringify({ ...result, imagesAdded: 0 }) };
+  try {
+    const attached = store.addImages(args.project, args.key, items);
+    return {
+      text: JSON.stringify({
+        ...result,
+        imagesAdded: attached.added,
+        imagesTotal: attached.images.length,
+        source: found.fromCurrentTurn ? "current-turn" : "recent-message",
+      }),
+    };
+  } catch (error) {
+    return {
+      text: JSON.stringify({
+        status: "image-error",
+        rev: result.rev,
+        message: "文字已保存，但图片保存失败：" + (error?.message ?? "未知错误"),
+      }),
+    };
+  }
+}
+
 function webRoutes(ctx, store) {
   const connection = ctx.connection ?? ctx.get?.("connection");
   if (typeof connection?.fetch?.register !== "function") return;
@@ -47,16 +194,30 @@ function webRoutes(ctx, store) {
       "deepbrain: " + path,
     );
   register("/api/deepbrain/library", async (request) => {
-    if (
-      request.headers.get("x-deepbrain") !== "sidebar" ||
-      request.headers.get("sec-fetch-site") === "cross-site"
-    )
+    if (!fromSidebar(request))
       return failure("deepbrain/forbidden", "invalid source", 403);
     try {
       return reply(store.manage(await jsonBody(request)));
     } catch {
       return failure("deepbrain/bad-request", "invalid memory request");
     }
+  });
+  register("/api/deepbrain/image", async (request) => {
+    if (!fromSidebar(request))
+      return failure("deepbrain/forbidden", "invalid source", 403);
+    const body = await jsonBody(request);
+    if (!Number.isSafeInteger(body?.id) || body.id < 1)
+      return failure("deepbrain/bad-request", "invalid image id");
+    const image = store.readImage(body.id);
+    if (!image)
+      return failure("deepbrain/not-found", "image not found", 404);
+    return new Response(image.data, {
+      status: 200,
+      headers: {
+        "content-type": image.mediaType,
+        "cache-control": "no-store",
+      },
+    });
   });
   register("/api/deepbrain/state", async () => reply(preferences()));
   register("/api/deepbrain/toggle", async (request) => {
@@ -143,18 +304,19 @@ export function apply(ctx) {
       name: "deepbrain_" + tool.name,
       description: tool.description,
       parameters: tool.inputSchema,
-      output: {
-        schema: {
-          type: "object",
-          properties: { text: { type: "string" } },
-          required: ["text"],
-          additionalProperties: false,
-        },
-        render: (_, value) => [{ type: "text", text: value.text }],
-      },
+      output: textOutput,
       async execute(args) {
         return { text: JSON.stringify(store.run(tool.name, args)) };
       },
     });
   }
+  ctx.tools.register({
+    name: "deepbrain_" + imageMemoryTool.name,
+    description: imageMemoryTool.description,
+    parameters: imageMemoryTool.inputSchema,
+    output: textOutput,
+    async execute(args, exec) {
+      return rememberImages(ctx, store, args, exec);
+    },
+  });
 }

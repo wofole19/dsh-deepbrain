@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DeepBrain",
-    "description": "Cross-session project memory with a sidebar panel for memory preferences and connections to Codex, Claude Code, and Cursor. Use the DeepBrain icon in the sidebar to open it."
+    "description": "Cross-session project memory with a sidebar library for text and images, memory preferences, and connections to Codex, Claude Code, and Cursor. Use the DeepBrain icon in the sidebar to open it."
   }
 }

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DeepBrain",
-    "description": "跨会话项目记忆，侧边栏提供记忆偏好以及 Codex、Claude Code 和 Cursor 的连接设置。安装后点击侧边栏的 DeepBrain 图标即可打开。"
+    "description": "跨会话项目记忆，侧边栏记忆库支持文字和图片，并提供记忆偏好以及 Codex、Claude Code 和 Cursor 的连接设置。安装后点击侧边栏的 DeepBrain 图标即可打开。"
   }
 }

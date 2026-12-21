@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -59,7 +59,7 @@ test(
       const output = await tool.execute(args);
       return JSON.parse(tool.output.render(args, output)[0].text);
     }
-    assert.equal(tools.size, 4);
+    assert.equal(tools.size, 5);
     assert.equal(
       (await rpc("initialize", { protocolVersion: "2025-11-25" })).serverInfo
         .name,
@@ -312,4 +312,130 @@ test("Web sidebar API validates preferences and platform requests", async (t) =>
     (await call("platform", { id: "cursor", op: "check" })).status,
     200,
   );
+});
+
+test("Harness image memory saves chat images, recalls paths, serves images and cleans up", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "deepbrain-images-"));
+  const previous = process.env.DEEPBRAIN_HOME;
+  process.env.DEEPBRAIN_HOME = dir;
+  const tools = new Map();
+  const routes = new Map();
+  let dispose;
+  const bytes = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ref = {
+    attachmentId: "sha256:" + "a".repeat(64),
+    mediaType: "image/png",
+    bytes: bytes.length,
+    width: 2,
+    height: 2,
+    name: "lesson.png",
+  };
+  const events = [
+    { type: "turn/start", data: {} },
+    {
+      type: "user/message",
+      data: {
+        id: "m1",
+        role: "user",
+        content: [
+          { type: "text", text: "记住这些课程图片" },
+          { type: "image", attachment: ref },
+        ],
+        source: { kind: "user" },
+      },
+    },
+  ];
+  const attachments = {
+    async readImage(attachment) {
+      return { ref: attachment, data: bytes };
+    },
+  };
+  apply({
+    tools: {
+      register(tool) {
+        tools.set(tool.name, tool);
+      },
+    },
+    on: (_, fn) => {
+      dispose = fn;
+    },
+    effect: (fn) => fn(),
+    get: (name) => (name === "attachments" ? attachments : undefined),
+    inject: (deps, callback) => {
+      assert.deepEqual(deps, ["connection"]);
+      callback({
+        effect: (fn) => fn(),
+        get: (name) =>
+          name === "connection"
+            ? {
+                fetch: {
+                  register(route) {
+                    routes.set(route.path, route);
+                    return () => {};
+                  },
+                },
+              }
+            : undefined,
+      });
+    },
+  });
+  const { openStore } = await import("./memory.mjs");
+  const store = openStore();
+  t.after(() => {
+    dispose();
+    store.close();
+    if (previous === undefined) delete process.env.DEEPBRAIN_HOME;
+    else process.env.DEEPBRAIN_HOME = previous;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const rememberImages = tools.get("deepbrain_remember_images");
+  assert.ok(rememberImages);
+  const saved = JSON.parse(
+    (
+      await rememberImages.execute(
+        { project: dir, key: "课程/第一课", value: "图片要点" },
+        {
+          agent: { session: { readEvents: async () => events } },
+          signal: new AbortController().signal,
+        },
+      )
+    ).text,
+  );
+  assert.equal(saved.status, "saved");
+  assert.equal(saved.imagesAdded, 1);
+  assert.equal(saved.imagesTotal, 1);
+  assert.equal(saved.source, "current-turn");
+  const recalled = store.run("recall", { project: dir })[0];
+  assert.equal(recalled.value, "图片要点");
+  assert.equal(recalled.images.length, 1);
+  assert.equal(recalled.images[0].name, "lesson.png");
+  assert.equal(existsSync(recalled.images[0].path), true);
+  const project = store.manage({ op: "projects" })[0];
+  const listed = store.manage({ op: "list", project });
+  assert.equal(listed.rows[0].images.length, 1);
+  const route = routes.get("/api/deepbrain/image");
+  assert.ok(route);
+  const imageResponse = await route.fetch(
+    new Request("http://127.0.0.1/", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-deepbrain": "sidebar",
+      },
+      body: JSON.stringify({ id: recalled.images[0].id }),
+    }),
+  );
+  assert.equal(imageResponse.status, 200);
+  assert.equal(imageResponse.headers.get("content-type"), "image/png");
+  assert.deepEqual(new Uint8Array(await imageResponse.arrayBuffer()), bytes);
+  const imagePath = recalled.images[0].path;
+  const deleted = store.manage({
+    op: "delete",
+    project,
+    key: "课程/第一课",
+    revision: recalled.rev,
+  });
+  assert.equal(deleted.deleted, 1);
+  assert.equal(existsSync(imagePath), false);
+  assert.equal(store.readImage(recalled.images[0].id), undefined);
 });

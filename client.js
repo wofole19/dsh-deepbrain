@@ -64,6 +64,7 @@ window.__ModuleLoader__.load({
           "The record changed. Copy any draft, cancel and refresh.",
         "library.deleted": "All versions deleted",
         "library.saved": "Memory saved",
+        "library.close": "Close preview",
         "preferences.title": "Memory preferences",
         "pref.recall.label": "Read project memory automatically",
         "pref.recall.hint":
@@ -135,6 +136,7 @@ window.__ModuleLoader__.load({
         "library.conflict": "记录已发生变化，请复制未保存的内容，取消后刷新。",
         "library.deleted": "已删除全部版本",
         "library.saved": "记忆已保存",
+        "library.close": "关闭预览",
         "preferences.title": "记忆偏好",
         "pref.recall.label": "自动读取项目记忆",
         "pref.recall.hint":
@@ -185,6 +187,14 @@ window.__ModuleLoader__.load({
 .db-library p{margin:0;white-space:pre-wrap;line-height:1.6;font-size:14px}
 .db-library small{color:var(--dsw-alias-label-secondary)}
 .db-library .db-warning{color:var(--dsw-alias-label-primary);font-weight:600}
+.db-library .db-images{display:flex;flex-wrap:wrap;gap:8px}
+.db-library .db-image-button{padding:0;width:96px;height:72px;overflow:hidden;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);cursor:pointer}
+.db-library .db-image-button:hover{border-color:var(--dsw-alias-border-l3,var(--dsw-alias-border-l2))}
+.db-library .db-image-button:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
+.db-library .db-image-button img{display:block;width:100%;height:100%;object-fit:cover}
+.db-library .db-image-preview{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.db-library .db-image-preview img{display:block;max-width:100%;max-height:70vh;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-base)}
+.db-library .db-image-state{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:var(--dsw-alias-label-secondary);font-size:12px}
 
 .db-page {
   box-sizing: border-box;
@@ -379,6 +389,53 @@ window.__ModuleLoader__.load({
       });
     }
 
+    function imageBlob(id) {
+      return fetch("api/deepbrain/image", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-deepbrain": "sidebar",
+        },
+        body: JSON.stringify({ id }),
+      }).then((response) => {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.blob();
+      });
+    }
+
+    function Picture({ image, alt }) {
+      const [url, setUrl] = useState(null);
+      const [failed, setFailed] = useState(false);
+      useEffect(() => {
+        let live = true;
+        let objectUrl;
+        setUrl(null);
+        setFailed(false);
+        imageBlob(image.id)
+          .then((blob) => {
+            if (!live) return;
+            objectUrl = URL.createObjectURL(blob);
+            setUrl(objectUrl);
+          })
+          .catch(() => {
+            if (live) setFailed(true);
+          });
+        return () => {
+          live = false;
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+        };
+      }, [image.id]);
+      if (failed)
+        return h("span", { className: "db-image-state" }, "!");
+      if (!url)
+        return h(
+          "span",
+          { className: "db-image-state", "aria-hidden": true },
+          "…",
+        );
+      return h("img", { src: url, alt: alt ?? image.name });
+    }
+
     function initialPlatforms() {
       return Object.fromEntries(
         PLATFORM_IDS.map((id) => [
@@ -432,6 +489,7 @@ window.__ModuleLoader__.load({
         [notice, setNotice] = useState(""),
         [busy, setBusy] = useState(false);
       const [refresh, setRefresh] = useState(0);
+      const [preview, setPreview] = useState(null);
       const msg = (k) => t("library." + k);
       const button = (k, fn, disabled = false, primary = false) =>
         h(
@@ -495,6 +553,7 @@ window.__ModuleLoader__.load({
         setDraft(null);
         setNotice("");
         setData(null);
+        setPreview(null);
         setRefresh((v) => v + 1);
       }
       async function change(op, row, extra = {}) {
@@ -525,6 +584,11 @@ window.__ModuleLoader__.load({
       function item(row) {
         const editing = draft?.row.rev === row.rev;
         const title = history ? history.key : row.key;
+        const images = Array.isArray(row.images) ? row.images : [];
+        const open =
+          preview && images.some((image) => image.id === preview.id)
+            ? preview
+            : null;
         return h(
           "article",
           { key: row.rev },
@@ -537,6 +601,45 @@ window.__ModuleLoader__.load({
               " · " +
               new Date(row.updated.replace(" ", "T") + "Z").toLocaleString(),
           ),
+          images.length
+            ? h(
+                "div",
+                { className: "db-images" },
+                images.map((image) =>
+                  h(
+                    "button",
+                    {
+                      type: "button",
+                      key: image.id,
+                      className: "db-image-button",
+                      title: image.name,
+                      "aria-label": image.name,
+                      onClick: () =>
+                        setPreview(
+                          preview?.id === image.id ? null : image,
+                        ),
+                    },
+                    h(Picture, { image }),
+                  ),
+                ),
+              )
+            : null,
+          open
+            ? h(
+                "div",
+                { className: "db-image-preview" },
+                h(Picture, { image: open, alt: open.name }),
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "db-button db-button-quiet",
+                    onClick: () => setPreview(null),
+                  },
+                  msg("close"),
+                ),
+              )
+            : null,
           editing && draft.op === "edit"
             ? h("textarea", {
                 value: draft.value,
