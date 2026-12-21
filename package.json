@@ -1,6 +1,6 @@
 {
   "name": "dsh-deepbrain",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "DeepSeek Harness 跨会话项目记忆，可与 Codex 共享本地 SQLite 数据库",
   "license": "MIT",
   "repository": "github:wofole19/dsh-deepbrain",
@@ -21,6 +21,9 @@
   "files": [
     "index.mjs",
     "memory.mjs",
+    "dashboard.mjs",
+    "preferences.mjs",
+    "settings.html",
     "server.mjs",
     "cordis.patch.yml"
   ],

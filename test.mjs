@@ -102,3 +102,79 @@ test(
     await assert.rejects(native("recall", { project: "relative" }));
   },
 );
+
+test("Harness command, local API and bounded automatic recall", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "deepbrain-ui-"));
+  const previous = process.env.DEEPBRAIN_HOME;
+  process.env.DEEPBRAIN_HOME = dir;
+  let command, section, context, dispose, remember;
+  apply({
+    tools: {
+      register(tool) {
+        if (tool.name === "deepbrain_remember") remember = tool;
+      },
+    },
+    commands: {
+      register(cmd) {
+        command = cmd;
+      },
+    },
+    systemPrompt: {
+      section(s) {
+        section = s;
+      },
+      context(c) {
+        context = c;
+      },
+    },
+    effect: (fn) => fn(),
+    on: (_, fn) => {
+      dispose = fn;
+    },
+  });
+  t.after(() => {
+    dispose();
+    if (previous === undefined) delete process.env.DEEPBRAIN_HOME;
+    else process.env.DEEPBRAIN_HOME = previous;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  assert.equal(command.name, "deepbrain");
+  const url = new URL((await command.handler()).text.split("\n").at(-1));
+  assert.equal(url.hostname, "127.0.0.1");
+  const html = await (await fetch(url)).text();
+  assert.match(html, /记忆与连接/);
+  assert(!html.includes(url.hash.slice(1)));
+  const post = (path, origin = url.origin) =>
+    fetch(url.origin + path, {
+      method: "POST",
+      headers: { Origin: origin, Authorization: "Bearer " + url.hash.slice(1) },
+    });
+  assert.equal(
+    (await fetch(url.origin + "/read", { method: "POST" })).status,
+    403,
+  );
+  assert.equal(
+    (await post("/toggle/save/true", "https://example.org")).status,
+    403,
+  );
+  assert.equal((await post("/toggle/bad/true")).status, 400);
+  assert.equal((await (await post("/read")).json()).save, false);
+  const agent = { session: { header: { cwd: dir } } };
+  await remember.execute({ project: dir, key: "构建", value: "pnpm" });
+  await remember.execute({ project: "@global", key: "偏好", value: "中文" });
+  const read = () => context.text({ agent });
+  assert.match(read(), /pnpm/);
+  assert.doesNotMatch(read(), /中文/);
+  assert.equal(
+    context.text({ agent: { session: { header: { cwd: tmpdir() } } } }),
+    "",
+  );
+  assert.equal(context.text({}), "");
+  for (const id of ["global", "save", "lessons"])
+    assert.equal((await post("/toggle/" + id + "/true")).status, 200);
+  assert.match(read(), /中文/);
+  assert.match(section.text(), /deepbrain_remember/);
+  assert.match(section.text(), /踩坑/);
+  await post("/toggle/recall/false");
+  assert.equal(read(), "");
+});

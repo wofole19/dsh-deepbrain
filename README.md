@@ -14,6 +14,23 @@ dsh plugin --profile web add github:wofole19/dsh-deepbrain
 
 桌面版的 desktop 配置由应用管理。若插件管理页支持 GitHub 来源，输入 github:wofole19/dsh-deepbrain。此插件注册工具，没有单独的侧边栏。可让模型列出名称以 deepbrain_ 开头的工具来检查加载情况。
 
+## 连接 Codex 和调整记忆偏好
+
+安装原生插件并重启 Harness 后，在对话输入框发送 `/deepbrain`。使用运行 Harness 的电脑打开返回的本地链接，链接有效期为 5 分钟。再次运行命令会替换旧链接。请不要分享链接或包含链接的会话。
+
+在「平台连接」中找到 Codex，点击「一键连接」，再重启 Codex。已有同名条目时不会覆盖。页面显示「已配置」仅表示找到了条目，建议用下方的跨客户端示例验证。需要系统能找到 Node 及 Codex CLI。若使用旧版 MCP 服务，请确认它指向新版 server.mjs，旧版不读取设置。
+
+Claude Code 和 Cursor 接入为实验功能，尚未在真实客户端测试。前者使用 claude mcp add --scope user，后者在已有 ~/.cursor 目录中更新 mcp.json 并备份原文件。只支持标准 JSON。请保留被注册的插件目录。如果升级后路径变化，请移除对应客户端中过期的 deepbrain 条目再重新连接。
+
+| 选项 | 默认 | 行为 |
+| --- | --- | --- |
+| 自动读取项目记忆 | 开 | Harness 组装上下文时读取当前工作目录最近 5 条，每条正文最多 280 字符。没有工作目录时跳过。 |
+| 自动保存项目决策 | 关 | 提示模型调用 remember 保存已确定的简短结论。 |
+| 自动记录错误解决办法 | 关 | 提示模型仅在验证修复后保存原因和解决办法。 |
+| 读取全局偏好 | 关 | 开启自动读取时附加最多 2 条 @global 记录。 |
+
+自动保存依赖模型调用，可能遗漏或误记。MCP 客户端通过初始化指令获知偏好，是否主动读取取决于客户端和模型。更改偏好后请重启对应 MCP 客户端。不同应用使用同一目录就能共享已保存的记录，关闭全局偏好不会关闭同项目共享。
+
 ## 试用
 
 在同一项目根目录打开两个会话，分别发送以下消息。
@@ -31,9 +48,9 @@ dsh plugin --profile web add github:wofole19/dsh-deepbrain
 
 project 使用已存在的项目根目录绝对路径。两个客户端需使用同一路径。明确希望跨项目共享时用 @global。冲突只按同项目同名主题识别，插件不会自动分析聊天记录。
 
-## 可选的 Codex 连接
+## 手动连接 Codex（备用）
 
-在安装了 Node 和 Codex CLI 的终端执行以下命令，保留克隆目录。已注册 deepbrain 的用户可继续使用原 MCP 服务，无需重复注册。
+在安装了 Node 和 Codex CLI 的终端执行以下命令，保留克隆目录。已经通过设置页配置的用户无需再执行。
 
 ```sh
 git clone https://github.com/wofole19/dsh-deepbrain.git

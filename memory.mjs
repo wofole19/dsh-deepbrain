@@ -58,7 +58,7 @@ export const tools = [
   ),
   tool(
     "remember",
-    "用户要求记住时保存。相同主题有冲突时请先向用户确认，再带 revision 重试。",
+    "按用户要求或已开启的自动记忆策略保存。相同主题有冲突时请先向用户确认，再带 revision 重试。",
     ["project", "key", "value"],
     ["revision"],
   ),

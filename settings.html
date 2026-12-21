@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>DeepBrain · 记忆设置</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f4f6fb;
+      color: #17243e;
+      font: 16px/1.65 system-ui;
+      margin: 6vh auto;
+      padding: 0 18px;
+      max-width: 700px;
+    }
+    h1 {
+      letter-spacing: -1px;
+      margin: 0;
+    }
+    small,
+    p,
+    span {
+      color: #55647d;
+      font-size: 14px;
+    }
+    h2 {
+      font-size: 18px;
+    }
+    section {
+      background: white;
+      padding: 6px 24px 18px;
+      border-radius: 18px;
+      margin: 20px 0;
+      border: 1px solid #e3e8f3;
+    }
+    label,
+    article {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 0;
+      border-top: 1px solid #eef1f6;
+      gap: 12px;
+    }
+    button {
+      background: #2753d4;
+      color: white;
+      border: 0;
+      border-radius: 9px;
+      padding: 9px 14px;
+      cursor: pointer;
+    }
+    button:disabled {
+      color: #455575;
+      background: #eef2fb;
+      cursor: default;
+    }
+    input {
+      width: 21px;
+      height: 21px;
+      accent-color: #2753d4;
+    }
+    b {
+      color: #2753d4;
+      font-size: 13px;
+    }
+    #msg {
+      color: #ad4021;
+    }
+  </style>
+  <b>DEEPBRAIN　/　0.3</b>
+  <h1>记忆与连接</h1>
+  <small
+    >同一台电脑上的应用可以共享本地记忆库。设置页将在启动 5
+    分钟后关闭服务。</small
+  >
+  <p role="status" id="msg"></p>
+  <section id="prefs"><h2>记忆偏好</h2></section>
+  <section id="apps">
+    <h2>平台连接</h2>
+    <article>DeepSeek Harness<span>插件已加载</span></article>
+  </section>
+  <p>
+    连接会在当前用户的客户端中注册 DeepBrain MCP
+    服务。已配置仅表示存在同名条目。连接后或更改记忆偏好后，请重启对应的 MCP
+    客户端。
+  </p>
+  <p>
+    自动保存由模型执行，可能遗漏或误记。内容以明文保存在本机，召回时会随对话发送给模型。关闭读取不会删除已有内容。请勿共享本页链接。
+  </p>
+  <script>
+    const key = location.hash.slice(1);
+    const el = (id) => document.getElementById(id);
+    async function call(path) {
+      const res = await fetch("/" + path, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + key },
+      });
+      if (!res.ok) throw Error();
+      return res.json();
+    }
+    const fail = () =>
+      (el("msg").textContent =
+        "操作失败。请检查客户端配置，或重新运行 /deepbrain。");
+    async function init() {
+      const p = await call("read");
+      for (const [id, text] of Object.entries({
+        recall: "自动读取项目记忆",
+        save: "自动保存已确认的项目决策",
+        lessons: "自动记录已验证的错误解决办法",
+        global: "读取跨项目的全局偏好",
+      })) {
+        const row = document.createElement("label"),
+          box = document.createElement("input");
+        row.textContent = text;
+        box.type = "checkbox";
+        box.checked = p[id];
+        box.onchange = async () => {
+          box.disabled = true;
+          try {
+            box.checked = (await call("toggle/" + id + "/" + box.checked))[id];
+            el("msg").textContent = "";
+          } catch {
+            box.checked = !box.checked;
+            fail();
+          } finally {
+            box.disabled = false;
+          }
+        };
+        row.append(box);
+        el("prefs").append(row);
+      }
+      for (const [id, text] of Object.entries({
+        codex: "Codex",
+        claude: "Claude Code",
+        cursor: "Cursor",
+      })) {
+        const row = document.createElement("article"),
+          btn = document.createElement("button");
+        row.textContent = text;
+        row.append(btn);
+        el("apps").append(row);
+        async function check(op) {
+          btn.disabled = true;
+          btn.textContent = "正在检查…";
+          try {
+            const state = await call(op + "/" + id);
+            btn.disabled = state !== "未配置";
+            btn.textContent = btn.disabled ? state : "一键连接";
+          } catch {
+            btn.textContent = "无法配置";
+            fail();
+          }
+        }
+        btn.onclick = () => check("connect");
+        check("check");
+      }
+    }
+    init().catch(fail);
+  </script>
+</html>
