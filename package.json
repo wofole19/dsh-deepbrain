@@ -1,17 +1,25 @@
 {
   "name": "dsh-deepbrain",
   "version": "0.6.0",
-  "description": "DeepSeek Harness 跨会话项目记忆，可与 Codex 共享本地 SQLite 数据库",
+  "description": "DeepBrain for DeepSeek Harness | 跨会话项目记忆、图片记忆与版本恢复，通过 MCP 与 Codex 共享本地 SQLite 文字记忆",
   "license": "MIT",
   "repository": "github:wofole19/dsh-deepbrain",
   "keywords": [
+    "deepseek",
     "deepseek-harness",
+    "dsh-plugin",
+    "agent-memory",
+    "long-term-memory",
+    "image-memory",
+    "mcp",
+    "mcp-server",
+    "codex",
+    "sqlite",
+    "local-first",
     "dsh",
     "plugin",
     "cordis",
-    "memory",
-    "mcp",
-    "codex"
+    "memory"
   ],
   "type": "module",
   "main": "./index.mjs",
@@ -52,5 +60,6 @@
   },
   "scripts": {
     "test": "node --test test.mjs"
-  }
+  },
+  "homepage": "https://github.com/wofole19/dsh-deepbrain#readme"
 }

@@ -1,12 +1,31 @@
-# DeepBrain · DeepSeek Harness 项目记忆
+# DeepBrain · DeepSeek Harness 跨会话记忆插件
 
-在一个会话里记录项目决策，在下一个会话里按关键词找回。Harness 原生插件和可选的 Codex MCP 服务读写同一个本地 SQLite 文件。无需向量模型、第三方账号或额外 npm 依赖。
+**[wofole19/dsh-deepbrain](https://github.com/wofole19/dsh-deepbrain)**　·　[English](README.en.md)　·　[安装与使用](#安装)　·　[MIT](LICENSE)
+
+DeepBrain is a local-first memory plugin for DeepSeek Harness. Save text and images in Harness, then recall project notes from Codex via MCP.
+
+在 Harness 里记住一张课程图、一次排错结论或一条项目约定。下次打开同一项目，可以在侧边栏按关键词找回，也可以让 Codex 通过 MCP 查询文字要点。记忆保存在本机，无需向量模型或额外账号。
+
+| 你想做什么 | 怎么做 |
+| --- | --- |
+| 保存课程图和笔记 | 在 Harness 里附图发送“记住这张课程图，主题叫英语 Unit 5，提取三个短语”。 |
+| 换会话后找回 | 在同一项目中说“用 DeepBrain 查英语 Unit 5”。在记忆库点击缩略图可以查看原图。 |
+| 在 Codex 里接着用 | 连接 MCP 后打开相同项目目录，要求 Codex 调用 `deepbrain` 的 `recall` 查英语 Unit 5。MCP 只提供文字工具。 |
+| 纠正旧记录 | 在侧边栏编辑正文，或从版本历史恢复。恢复会保留已有版本。 |
+
+**Web 版快速安装**（TUI 将 `web` 改为 `tui`）
+
+```sh
+dsh plugin --profile web add github:wofole19/dsh-deepbrain
+```
+
+安装后重启 Harness，打开 **DeepBrain → 记忆库**。数据在本机明文保存，请勿写入密钥或隐私图片。
 
 ## 侧边栏记忆库 · v0.6.0
 
 打开 DeepBrain，在「记忆库」选择已有项目或全局偏好。列表按最近修改排序，每页 10 条。搜索匹配当前版本的主题和正文。点击「刷新」可查看 Codex 刚保存的记录。
 
-- 记忆可以附带图片。在对话中发送图片并明确要求记住，模型会调用 Harness 原生工具 `deepbrain_remember_images`，把当前消息中的图片和文字要点一起保存。本轮没有图片时使用最近一条带图片的用户消息；MCP 客户端仍只有文字工具。
+- 记忆可以附带图片。在对话中发送图片并明确要求记住，模型会调用 Harness 原生工具 `deepbrain_remember_images`，把当前消息中的图片和文字要点一起保存。本轮没有图片时使用最近一条带图片的用户消息。MCP 客户端仍只有文字工具。
 - 图片保存到 `~/.deepbrain/images`，记忆库中显示缩略图，点击可放大预览。图片属于所在主题：编辑或恢复文字版本时保留，删除主题时一并删除。图片按内容去重，也占用磁盘空间，请勿保存敏感或受版权保护的图片。
 - 编辑正文后点击确认，旧版本保留在「版本历史」中。恢复历史版本会生成一条新版本。
 - 如果另一客户端已修改同一主题，请先复制草稿，取消编辑并刷新，再核对最新内容。
@@ -16,13 +35,7 @@
 
 需要支持 bundle 的 DeepSeek Harness 和带有 node:sqlite 的 Node.js，推荐 Node 24。已在 Windows、Node 24 和 Harness 0.3.0-rc.2 的桌面配置中验证侧边栏入口与设置面板加载。
 
-Web 版运行以下命令，然后重启对应的 Harness 实例。TUI 用户将 web 改为 tui。
-
-```sh
-dsh plugin --profile web add github:wofole19/dsh-deepbrain
-```
-
-桌面版的 desktop 配置由应用管理。若插件管理页支持 GitHub 来源，输入 github:wofole19/dsh-deepbrain。安装并重启后，左侧边栏会自动出现 DeepBrain 图标，点击即可打开「记忆与连接」面板，无需额外命令。若未看到入口，可让模型列出名称以 deepbrain_ 开头的工具来检查加载情况。
+Web 和 TUI 版使用上方快速安装命令。桌面版的 desktop 配置由应用管理。若插件管理页支持 GitHub 来源，输入 github:wofole19/dsh-deepbrain。安装并重启后，左侧边栏会自动出现 DeepBrain 图标，点击即可打开「记忆与连接」面板，无需额外命令。若未看到入口，可让模型列出名称以 deepbrain_ 开头的工具来检查加载情况。
 
 ## 连接 Codex 和调整记忆偏好
 
@@ -37,7 +50,7 @@ Claude Code 和 Cursor 接入为实验功能，尚未在真实客户端测试。
 | 自动读取项目记忆 | 开 | Harness 组装上下文时读取当前工作目录最近 5 条，每条正文最多 280 字符。没有工作目录时跳过。 |
 | 提示模型保存项目决策 | 关 | 提示模型调用 remember 保存已确定的简短结论。 |
 | 提示模型记录已验证的解决办法 | 关 | 提示模型仅在验证修复后保存原因和解决办法。 |
-| 读取 @global 记忆 | 关 | 需先开启自动读取；开启后附加最多 2 条 @global 记录。 |
+| 读取 @global 记忆 | 关 | 需先开启自动读取。开启后附加最多 2 条 @global 记录。 |
 
 自动保存依赖模型调用，可能遗漏或误记。MCP 客户端通过初始化指令获知偏好，是否主动读取取决于客户端和模型。更改偏好后请重启对应 MCP 客户端。不同应用使用同一目录就能共享已保存的记录，关闭全局偏好不会关闭同项目共享。
 
@@ -52,7 +65,7 @@ Claude Code 和 Cursor 接入为实验功能，尚未在真实客户端测试。
 | Harness 工具 | 用法 |
 | --- | --- |
 | deepbrain_remember | 传 project、key 和 value。相同内容去重，同名不同内容返回 conflict 和当前 rev。用户确认后将该编号作为 revision 重试。 |
-| deepbrain_remember_images | 仅 Harness 原生提供。传 project、key 和 value 后，把当前用户消息中的图片与该文字结论一起保存；同名主题冲突时同样返回 conflict 和 rev。 |
+| deepbrain_remember_images | 仅 Harness 原生提供。传 project、key 和 value 后，把当前用户消息中的图片与该文字结论一起保存。同名主题冲突时同样返回 conflict 和 rev。 |
 | deepbrain_recall | 传 project，可加 query 搜索标题和内容的连续子串，最多返回 20 条最新记录。 |
 | deepbrain_history | 传 project 和 key，查看最近 20 个版本。恢复时把旧内容和当前版本号交给 remember。 |
 | deepbrain_forget | 传 project、key 和当前 revision，删除该主题的全部版本，无法通过插件撤销。 |
