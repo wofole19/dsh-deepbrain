@@ -72,7 +72,7 @@
       color: #ad4021;
     }
   </style>
-  <b>DEEPBRAIN　/　0.3</b>
+  <b>DEEPBRAIN　/　0.5</b>
   <h1>记忆与连接</h1>
   <small
     >同一台电脑上的应用可以共享本地记忆库。设置页将在启动 5
@@ -95,6 +95,15 @@
   <script>
     const key = location.hash.slice(1);
     const el = (id) => document.getElementById(id);
+    const statusText = {
+      configured: "已配置",
+      unconfigured: "未配置",
+      "no-node": "未找到 Node",
+      "no-cli": "未找到 CLI",
+      disabled: "已禁用",
+      "check-failed": "检测失败",
+      "missing-dir": "未找到配置目录",
+    };
     async function call(path) {
       const res = await fetch("/" + path, {
         method: "POST",
@@ -149,8 +158,10 @@
           btn.textContent = "正在检查…";
           try {
             const state = await call(op + "/" + id);
-            btn.disabled = state !== "未配置";
-            btn.textContent = btn.disabled ? state : "一键连接";
+            btn.disabled = state !== "unconfigured";
+            btn.textContent = btn.disabled
+              ? (statusText[state] ?? state)
+              : "一键连接";
           } catch {
             btn.textContent = "无法配置";
             fail();

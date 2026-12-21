@@ -12,8 +12,68 @@ CREATE TABLE IF NOT EXISTS notes(
  project TEXT, key TEXT, value TEXT NOT NULL, rev INTEGER PRIMARY KEY AUTOINCREMENT,
  updated TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS lookup ON notes(project,key,rev);`);
-  return { run: run.bind(null, db), close: () => db.close() };
+  return {
+    manage: (body) => manage(db, body),
+    run: run.bind(null, db),
+    close: () => db.close(),
+  };
 }
+function manage(db, body) {
+  if (!body || typeof body !== "object") throw Error("invalid request");
+  const { op, project, key, value, revision, page = 0, query = "" } = body;
+  if (op === "projects") {
+    return db
+      .prepare("SELECT DISTINCT project FROM notes ORDER BY project")
+      .all()
+      .map((row) => row.project);
+  }
+  if (
+    typeof project !== "string" ||
+    !db.prepare("SELECT 1 FROM notes WHERE project=? LIMIT 1").get(project)
+  )
+    throw Error("unknown project");
+  if (
+    !Number.isSafeInteger(page) ||
+    page < 0 ||
+    page > 1000000 ||
+    typeof query !== "string" ||
+    query.length > 512
+  )
+    throw Error("bad filter");
+  if (op === "list") {
+    const rows = db
+      .prepare(
+        `SELECT key,value,rev,updated FROM notes WHERE rev IN
+      (SELECT max(rev) FROM notes WHERE project=? GROUP BY key)
+      AND instr(lower(key||char(10)||value),lower(?))>0 ORDER BY rev DESC LIMIT 11 OFFSET ?`,
+      )
+      .all(project, query, page * 10);
+    return { rows: rows.slice(0, 10), more: rows.length > 10 };
+  }
+  if (typeof key !== "string" || !key.trim()) throw Error("missing key");
+  if (op === "history") {
+    const rows = db
+      .prepare(
+        "SELECT value,rev,updated FROM notes WHERE project=? AND key=? ORDER BY rev DESC LIMIT 11 OFFSET ?",
+      )
+      .all(project, key, page * 10);
+    return { rows: rows.slice(0, 10), more: rows.length > 10 };
+  }
+  if (!Number.isSafeInteger(revision) || revision < 1)
+    throw Error("missing revision");
+  if (op === "delete") return run(db, "forget", { project, key, revision });
+  if (op === "edit")
+    return run(db, "remember", { project, key, value, revision });
+  if (op === "restore") {
+    const old = db
+      .prepare("SELECT value FROM notes WHERE project=? AND key=? AND rev=?")
+      .get(project, key, body.source);
+    if (!old) throw Error("unknown version");
+    return run(db, "remember", { project, key, value: old.value, revision });
+  }
+  throw Error("unknown operation");
+}
+
 const fields = {
   project: {
     type: "string",

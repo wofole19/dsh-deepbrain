@@ -1,9 +1,94 @@
-import { guidance, snapshot } from "./preferences.mjs";
-import { dashboard, stopDashboard } from "./dashboard.mjs";
+import { guidance, preferences, snapshot, update } from "./preferences.mjs";
+import { dashboard, platform, stopDashboard } from "./dashboard.mjs";
 import { openStore, tools } from "./memory.mjs";
 
 export const name = "dsh-deepbrain";
 export const inject = ["tools", "systemPrompt", "commands"];
+
+const platforms = ["codex", "claude", "cursor"];
+
+function reply(value) {
+  return Response.json(
+    { ok: true, value },
+    { headers: { "cache-control": "no-store" } },
+  );
+}
+
+function failure(code, message, status = 400) {
+  return Response.json(
+    { ok: false, error: { code, message } },
+    { status, headers: { "cache-control": "no-store" } },
+  );
+}
+
+async function jsonBody(request) {
+  try {
+    const value = await request.json();
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function webRoutes(ctx, store) {
+  const connection = ctx.connection ?? ctx.get?.("connection");
+  if (typeof connection?.fetch?.register !== "function") return;
+  const register = (path, fetch) =>
+    ctx.effect(
+      () =>
+        connection.fetch.register({
+          path,
+          methods: ["POST"],
+          requestBody: "buffered",
+          fetch,
+        }),
+      "deepbrain: " + path,
+    );
+  register("/api/deepbrain/library", async (request) => {
+    if (
+      request.headers.get("x-deepbrain") !== "sidebar" ||
+      request.headers.get("sec-fetch-site") === "cross-site"
+    )
+      return failure("deepbrain/forbidden", "invalid source", 403);
+    try {
+      return reply(store.manage(await jsonBody(request)));
+    } catch {
+      return failure("deepbrain/bad-request", "invalid memory request");
+    }
+  });
+  register("/api/deepbrain/state", async () => reply(preferences()));
+  register("/api/deepbrain/toggle", async (request) => {
+    const body = await jsonBody(request);
+    if (typeof body?.key !== "string" || typeof body?.value !== "boolean")
+      return failure("deepbrain/bad-request", "invalid preference");
+    try {
+      update(body.key, body.value);
+      return reply(preferences());
+    } catch {
+      return failure("deepbrain/bad-request", "invalid preference");
+    }
+  });
+  register("/api/deepbrain/platform", async (request) => {
+    const body = await jsonBody(request);
+    if (
+      typeof body?.id !== "string" ||
+      !platforms.includes(body.id) ||
+      !["check", "connect"].includes(body?.op)
+    )
+      return failure("deepbrain/bad-request", "invalid platform request");
+    try {
+      return reply(await platform(body.id, body.op === "connect"));
+    } catch {
+      return failure(
+        "deepbrain/platform-error",
+        "platform operation failed",
+        500,
+      );
+    }
+  });
+}
 
 export function apply(ctx) {
   const store = openStore();
@@ -11,6 +96,9 @@ export function apply(ctx) {
     stopDashboard();
     store.close();
   });
+  if (typeof ctx.inject === "function") {
+    ctx.inject(["connection"], (injected) => webRoutes(injected, store));
+  }
   if (ctx.systemPrompt) {
     ctx.effect(() =>
       ctx.systemPrompt.section({

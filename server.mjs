@@ -22,7 +22,7 @@ for await (const line of createInterface({ input: process.stdin })) {
           ? params.protocolVersion
           : "2025-11-25",
         capabilities: { tools: {} },
-        serverInfo: { name: "deepbrain", version: "0.3.0" },
+        serverInfo: { name: "deepbrain", version: "0.5.0" },
         instructions: guidance(true),
       };
     else if (method === "ping") result = {};

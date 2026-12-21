@@ -1,6 +1,6 @@
 {
   "name": "dsh-deepbrain",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "description": "DeepSeek Harness 跨会话项目记忆，可与 Codex 共享本地 SQLite 数据库",
   "license": "MIT",
   "repository": "github:wofole19/dsh-deepbrain",
@@ -15,6 +15,12 @@
   ],
   "type": "module",
   "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
   "engines": {
     "node": ">=22.19.0"
   },
@@ -25,11 +31,23 @@
     "preferences.mjs",
     "settings.html",
     "server.mjs",
+    "client.js",
+    "icon.svg",
+    "locale/*.json",
     "cordis.patch.yml"
   ],
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
     }
   },
   "scripts": {

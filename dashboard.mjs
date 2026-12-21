@@ -48,11 +48,11 @@ export async function platform(id, connect = false) {
   const node = executable("node");
   if (!["codex", "claude", "cursor"].includes(id)) throw Error();
   if (id === "cursor") {
-    if (!existsSync(join(homedir(), ".cursor"))) return "未找到配置目录";
+    if (!existsSync(join(homedir(), ".cursor"))) return "missing-dir";
     const config = cursorConfig();
-    if (Object.hasOwn(config.mcpServers, "deepbrain")) return "已配置";
-    if (!node) return "未找到 Node";
-    if (!connect) return "未配置";
+    if (Object.hasOwn(config.mcpServers, "deepbrain")) return "configured";
+    if (!node) return "no-node";
+    if (!connect) return "unconfigured";
     config.mcpServers.deepbrain = { command: node, args: [serverPath] };
     const suffix = "." + randomBytes(8).toString("hex");
     if (existsSync(cursorPath))
@@ -62,7 +62,7 @@ export async function platform(id, connect = false) {
       mode: 0o600,
     });
     renameSync(cursorPath + suffix, cursorPath);
-    return "已配置";
+    return "configured";
   }
   let bin = executable(id);
   if (!bin && id === "codex" && process.platform === "win32") {
@@ -88,7 +88,7 @@ export async function platform(id, connect = false) {
       }
     } catch {}
   }
-  if (!bin) return "未找到 CLI";
+  if (!bin) return "no-cli";
   try {
     const output = await invoke(bin, [
       "mcp",
@@ -96,18 +96,18 @@ export async function platform(id, connect = false) {
       "deepbrain",
       ...(id === "codex" ? ["--json"] : []),
     ]);
-    if (id === "codex" && !JSON.parse(output).enabled) return "已禁用";
-    return "已配置";
+    if (id === "codex" && !JSON.parse(output).enabled) return "disabled";
+    return "configured";
   } catch (e) {
     if (
       !/no (?:such |matching )?(?:mcp )?server|not found|does not exist/i.test(
         (e.stderr || "") + (e.stdout || ""),
       )
     )
-      return "检测失败";
+      return "check-failed";
   }
-  if (!node) return "未找到 Node";
-  if (!connect) return "未配置";
+  if (!node) return "no-node";
+  if (!connect) return "unconfigured";
   await invoke(bin, [
     "mcp",
     "add",

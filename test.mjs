@@ -178,3 +178,138 @@ test("Harness command, local API and bounded automatic recall", async (t) => {
   await post("/toggle/recall/false");
   assert.equal(read(), "");
 });
+
+test("Web sidebar API validates preferences and platform requests", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "deepbrain-web-"));
+  const previous = process.env.DEEPBRAIN_HOME;
+  process.env.DEEPBRAIN_HOME = dir;
+  const routes = new Map();
+  let dispose;
+  apply({
+    tools: { register() {} },
+    on: (_, fn) => {
+      dispose = fn;
+    },
+    inject: (deps, callback) => {
+      assert.deepEqual(deps, ["connection"]);
+      callback({
+        effect: (fn) => fn(),
+        get: (name) =>
+          name === "connection"
+            ? {
+                fetch: {
+                  register(route) {
+                    assert.equal(route.methods.join(","), "POST");
+                    assert.equal(route.requestBody, "buffered");
+                    routes.set(route.path, route);
+                    return () => {};
+                  },
+                },
+              }
+            : undefined,
+      });
+    },
+  });
+  t.after(() => {
+    dispose();
+    if (previous === undefined) delete process.env.DEEPBRAIN_HOME;
+    else process.env.DEEPBRAIN_HOME = previous;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const call = async (path, body) => {
+    const route = routes.get("/api/deepbrain/" + path);
+    assert.ok(route);
+    const response = await route.fetch(
+      new Request("http://127.0.0.1/", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-deepbrain": "sidebar",
+        },
+        body: JSON.stringify(body),
+      }),
+    );
+    return { status: response.status, body: await response.json() };
+  };
+  const lib = (op, params = {}) =>
+    call("library", { op, project: dir, key: "topic", ...params });
+  const db = (await import("./memory.mjs")).openStore();
+  try {
+    const first = db.run("remember", {
+      project: dir,
+      key: "topic",
+      value: "alpha",
+    });
+    db.run("remember", { project: "@global", key: "topic", value: "secret" });
+    for (let i = 0; i < 10; i++)
+      db.run("remember", { project: dir, key: "note" + i, value: "test" });
+    const project = (await lib("projects")).body.value.find(
+      (p) => p !== "@global",
+    );
+    const request = (op, options) => lib(op, { project, ...options });
+    assert.equal((await request("list")).body.value.more, true);
+    assert.equal(
+      (await request("list", { page: 1 })).body.value.rows.length,
+      1,
+    );
+    assert.equal(
+      (await request("list", { query: "secret" })).body.value.rows.length,
+      0,
+    );
+    assert.equal((await request("delete")).status, 400);
+    const second = (
+      await request("edit", { revision: first.rev, value: "beta" })
+    ).body.value;
+    assert.equal(second.status, "saved");
+    assert.equal(
+      (await request("list", { query: "alpha" })).body.value.rows.length,
+      0,
+    );
+    assert.equal(
+      (await request("delete", { revision: first.rev })).body.value.status,
+      "conflict",
+    );
+    assert.equal(
+      (
+        await request("restore", {
+          revision: second.rev,
+          source: first.rev,
+          key: "note0",
+        })
+      ).status,
+      400,
+    );
+    const restored = (
+      await request("restore", { revision: second.rev, source: first.rev })
+    ).body.value;
+    assert.equal((await request("history")).body.value.rows[0].value, "alpha");
+    assert.equal(
+      (await request("delete", { revision: restored.rev })).body.value.deleted,
+      3,
+    );
+    assert.equal((await request("history")).body.value.rows.length, 0);
+  } finally {
+    db.close();
+  }
+  assert.equal((await call("state", {})).body.value.save, false);
+  const toggled = await call("toggle", { key: "save", value: true });
+  assert.equal(toggled.status, 200);
+  assert.equal(toggled.body.value.save, true);
+  assert.equal((await call("toggle", { key: "bad", value: true })).status, 400);
+  assert.equal(
+    (await call("toggle", { key: "save", value: "yes" })).status,
+    400,
+  );
+  assert.equal(
+    (await call("platform", { id: "bad", op: "check" })).status,
+    400,
+  );
+  assert.equal(
+    (await call("platform", { id: "codex", op: "bad" })).status,
+    400,
+  );
+  assert.equal(
+    (await call("platform", { id: "cursor", op: "check" })).status,
+    200,
+  );
+});
