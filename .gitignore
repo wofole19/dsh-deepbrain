@@ -1,0 +1,9 @@
+node_modules/
+*.sqlite*
+*.db*
+*.log
+*.tgz
+*.zip
+.env*
+.deepbrain/
+*.bak

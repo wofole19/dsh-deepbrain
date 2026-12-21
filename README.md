@@ -1,0 +1,71 @@
+# DeepBrain · DeepSeek Harness 项目记忆
+
+在一个会话里记录项目决策，在下一个会话里按关键词找回。Harness 原生插件和可选的 Codex MCP 服务读写同一个本地 SQLite 文件。无需向量模型、第三方账号或额外 npm 依赖。
+
+## 安装
+
+需要支持 bundle 的 DeepSeek Harness 和带有 node:sqlite 的 Node.js，推荐 Node 24。已在 Windows、Node 24 和 Harness CLI 0.2.0-rc.2 的隔离 headless 配置中验证加载。
+
+Web 版运行以下命令，然后重启对应的 Harness 实例。TUI 用户将 web 改为 tui。
+
+```sh
+dsh plugin --profile web add github:wofole19/dsh-deepbrain
+```
+
+桌面版的 desktop 配置由应用管理。若插件管理页支持 GitHub 来源，输入 github:wofole19/dsh-deepbrain。此插件注册工具，没有单独的侧边栏。可让模型列出名称以 deepbrain_ 开头的工具来检查加载情况。
+
+## 试用
+
+在同一项目根目录打开两个会话，分别发送以下消息。
+
+> 请用 deepbrain_remember 在当前项目记住「包管理器」为 pnpm。
+
+> 调用 deepbrain_recall 搜索「包管理器」，告诉我项目使用什么。
+
+| Harness 工具 | 用法 |
+| --- | --- |
+| deepbrain_remember | 传 project、key 和 value。相同内容去重，同名不同内容返回 conflict 和当前 rev。用户确认后将该编号作为 revision 重试。 |
+| deepbrain_recall | 传 project，可加 query 搜索标题和内容的连续子串，最多返回 20 条最新记录。 |
+| deepbrain_history | 传 project 和 key，查看最近 20 个版本。恢复时把旧内容和当前版本号交给 remember。 |
+| deepbrain_forget | 传 project、key 和当前 revision，删除该主题的全部版本，无法通过插件撤销。 |
+
+project 使用已存在的项目根目录绝对路径。两个客户端需使用同一路径。明确希望跨项目共享时用 @global。冲突只按同项目同名主题识别，插件不会自动分析聊天记录。
+
+## 可选的 Codex 连接
+
+在安装了 Node 和 Codex CLI 的终端执行以下命令，保留克隆目录。已注册 deepbrain 的用户可继续使用原 MCP 服务，无需重复注册。
+
+```sh
+git clone https://github.com/wofole19/dsh-deepbrain.git
+cd dsh-deepbrain
+node -p "require('node:path').resolve('server.mjs')"
+```
+
+把上一步输出的绝对路径填入下面的命令，然后重启 Codex。
+
+```sh
+codex mcp add deepbrain -- node "/absolute/path/to/server.mjs"
+```
+
+在 Codex 中请求使用 deepbrain 的 recall 查询相同项目即可。MCP 工具名不含原生的 deepbrain_ 前缀。旧版 Harness MCP 桥接和原生插件共用数据库，建议仅启用一种 Harness 接入方式。
+
+## 数据边界
+
+- 默认文件为 ~/.deepbrain/memory.sqlite，可通过 DEEPBRAIN_HOME 指定目录。两端都需要有读写权限。
+- 本地明文存储。项目分组不提供访问控制，工具调用者能选择其他项目。请勿保存密钥或隐私数据。
+- 插件本身不联网。模型可能接收查询结果。请将其当作不可信的参考资料。
+- 版本号用于防止过期写入。工具描述要求模型先询问用户，插件没有独立的人工审批机制。
+- 备份前请关闭使用数据库的应用。卸载插件不会删除记忆。
+
+## 开发与卸载
+
+在仓库根目录运行 npm test。测试使用临时数据库、模拟 Harness 工具注册和真实 MCP 子进程。npm pack 可生成插件包。
+
+```sh
+dsh plugin --profile web remove dsh-deepbrain
+codex mcp remove deepbrain
+```
+
+仅运行所需的卸载命令。桌面用户通过插件管理页卸载。
+
+MIT License
