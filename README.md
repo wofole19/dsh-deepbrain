@@ -37,6 +37,20 @@ dsh plugin --profile web add github:wofole19/dsh-deepbrain
 
 Web 和 TUI 版使用上方快速安装命令。桌面版的 desktop 配置由应用管理。若插件管理页支持 GitHub 来源，输入 github:wofole19/dsh-deepbrain。安装并重启后，左侧边栏会自动出现 DeepBrain 图标，点击即可打开「记忆与连接」面板，无需额外命令。若未看到入口，可让模型列出名称以 deepbrain_ 开头的工具来检查加载情况。
 
+### DSH Go 手机本机引擎（Android）
+
+DSH Go 当前选的是手机「本机引擎」时，可以在 App 的终端里直接运行：
+
+```sh
+dsh plugin --profile web add github:wofole19/dsh-deepbrain
+```
+
+也可以在 DSH Go 的对话里直接让 agent 运行这条命令。需要手机能访问 GitHub。装完后在「设置 → 本机引擎」重启引擎，再让新对话列出名称以 `deepbrain_` 开头的工具确认加载。
+
+DSH Go 的插件市场列表需要先进入对应市场索引；DeepBrain 目前尚未收录在市场里，因此搜索结果中可能找不到，直接用上面的 GitHub 命令即可。如果安装时无法访问 GitHub，也可以在电脑上 `npm pack`，把 `.tgz` 传到手机后，通过「设置 → 插件 → 已安装 → 从本地导入」安装。
+
+手机本机引擎和电脑各有独立的 `~/.deepbrain` 数据库，不会自动同步。
+
 ## 连接 Codex 和调整记忆偏好
 
 安装原生插件并重启 Harness 后，点击左侧边栏的 DeepBrain 图标，在「记忆与连接」面板中调整记忆偏好和平台连接。该入口由插件自动注册。若不使用 Web 或桌面界面（例如 TUI），可在对话输入框发送 `/deepbrain`，使用运行 Harness 的电脑打开返回的本地链接，链接有效期为 5 分钟。再次运行命令会替换旧链接。请不要分享链接或包含链接的会话。

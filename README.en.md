@@ -14,6 +14,20 @@ dsh plugin --profile web add github:wofole19/dsh-deepbrain
 
 Replace `web` with `tui` for the terminal profile. For Desktop, use the app's plugin manager if it accepts GitHub sources. Restart Harness and open **DeepBrain** in the sidebar. In the terminal, run `/deepbrain` and open the five-minute settings link on the host computer. Keep that link private.
 
+### DSH Go phone-local engine (Android)
+
+When DSH Go uses the phone's local engine, run this in the app terminal:
+
+```sh
+dsh plugin --profile web add github:wofole19/dsh-deepbrain
+```
+
+You can also ask the agent in a DSH Go conversation to run that command. The phone needs access to GitHub. After installation, restart the engine from Settings → Local engine, then ask a new conversation to list tools whose names start with `deepbrain_`.
+
+DSH Go's plugin market only lists plugins included in its market indexes. DeepBrain is not listed there yet, so install it with the GitHub command above. If the phone cannot reach GitHub, run `npm pack` on a computer, copy the `.tgz` to the phone, and install it from Settings → Plugins → Installed → Import from local file.
+
+The phone-local engine and the computer each have their own `~/.deepbrain` database; they do not sync automatically.
+
 ## Try it across sessions
 
 1. Attach a lesson image in Harness and ask “Remember this image as English Unit 5 and save three key phrases.”
