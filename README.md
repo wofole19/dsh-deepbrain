@@ -1,5 +1,7 @@
 # DeepBrain · DeepSeek Harness 跨会话记忆插件
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/wofole19-dsh-deepbrain-tuwn98?v=b80841ea1415bfff91fd57f28651a827)](https://m8ven.ai/mcp/wofole19-dsh-deepbrain-tuwn98?s=readme)
+
 **[wofole19/dsh-deepbrain](https://github.com/wofole19/dsh-deepbrain)**　·　[English](README.en.md)　·　[安装与使用](#安装)　·　[MIT](LICENSE)
 
 DeepBrain is a local-first memory plugin for DeepSeek Harness. Save text and images in Harness, then recall project notes from Codex via MCP.
